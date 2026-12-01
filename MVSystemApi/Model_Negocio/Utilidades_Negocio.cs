@@ -13,12 +13,12 @@ namespace MVSystemApi.Model_Negocio
             Ac = db;
         }
 
-        internal object GetUtilidades(int? sucursal, DateTime FI, DateTime FF)
+        internal object GetUtilidades(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
 
             try
             {
-                var Lista = (from dt in Ac.GetUtilidades(sucursal,FI,FF).AsEnumerable()
+                var Lista = (from dt in Ac.GetUtilidades(sucursal,FI,FF,vendedor).AsEnumerable()
                              select new Utilidades
                              {
                                  Costo_Equipos = Convert.ToDecimal(dt["Costo_Equipos"]),
@@ -53,9 +53,9 @@ namespace MVSystemApi.Model_Negocio
             }
         }
 
-        internal List<DTO.UtilidadAbonoDetalleDTO> GetDetalleAbonos(int? sucursal, DateTime FI, DateTime FF)
+        internal List<DTO.UtilidadAbonoDetalleDTO> GetDetalleAbonos(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
-            var tabla = Ac.GetDetalleAbonosUtilidades(sucursal, FI, FF);
+            var tabla = Ac.GetDetalleAbonosUtilidades(sucursal, FI, FF, vendedor);
             return tabla.AsEnumerable().Select(fila => new DTO.UtilidadAbonoDetalleDTO
             {
                 Id = Convert.ToInt32(fila["Id"]),
@@ -75,11 +75,11 @@ namespace MVSystemApi.Model_Negocio
                 Nota = Convert.ToString(fila["Nota"])
             }).ToList();
         }
-        internal async Task<object> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
+        internal async Task<object> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
             try
             {
-                var data = await Task.Run(() => Ac.GetUtilidades(sucursal, FI, FF).AsEnumerable());
+                var data = await Task.Run(() => Ac.GetUtilidades(sucursal, FI, FF, vendedor).AsEnumerable());
 
                 var lista = (from dt in data
                              select new Utilidades

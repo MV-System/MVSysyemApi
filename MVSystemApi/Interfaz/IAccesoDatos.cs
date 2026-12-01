@@ -19,7 +19,7 @@ namespace MVSystemApi.Interfaz
 
         // --------------- Utilidades ------------------------//
         DataTable Vendedor_Consulta_Combo();
-        DataTable GetDetalleAbonosUtilidades(int? sucursal, DateTime FI, DateTime FF);
+        DataTable GetDetalleAbonosUtilidades(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null);
 
         #region  // ------------- equipos ---------------------//
         DataTable Equipo_Busca_Disponible(string Equipo, int Id_Almacen);
@@ -84,7 +84,7 @@ namespace MVSystemApi.Interfaz
         #endregion
 
         #region // ------------ Facturacion -------------------------
-        DataTable GetUtilidades(int? sucursal, DateTime FI, DateTime FF); // trae la lista de vendedores
+        DataTable GetUtilidades(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null); // trae la lista de vendedores
         DataTable Accesorios_Consulta_Facturacion(int? Id_accesorio, int? id_sucu);
         DataTable GetCanalesLista(int Id_Canal);
         DataTable Tipos_Pagos_Cata_Consulta_Combo();

@@ -63,11 +63,11 @@ namespace MVSystemApi.Controllers
         [HttpGet]
         [Route("GetEquiposVendidos")]
         [RequierePermiso(PermisosApi.EquiposVendidos, PermisosApi.VerUtilidades)]
-        public ActionResult<List<EquipoVendido>> GetEquiposVendidos([FromQuery] EquipoVendidoFilter equipoVendidoFilter)
+        public async Task<ActionResult<List<EquipoVendido>>> GetEquiposVendidos([FromQuery] EquipoVendidoFilter equipoVendidoFilter)
         {
             try
             {
-                var result = AD.GetEquiposVendidos(equipoVendidoFilter);
+                var result = await AD.GetEquiposVendidosAsync(equipoVendidoFilter);
 
                 if (result == null)
                 {
@@ -83,17 +83,84 @@ namespace MVSystemApi.Controllers
         [HttpGet]
         [Route("GetEquiposDisponible")]
         [RequierePermiso(PermisosApi.ConsEquipos, PermisosApi.VerUtilidades)]
-        public ActionResult<List<EquipoDisponibleDTO>> GetEquiposDisponible([FromQuery] EquipoDisponibleFilterDTO equipoDisponibleFilterDTO)
+        public async Task<ActionResult<List<EquipoDisponibleDTO>>> GetEquiposDisponible([FromQuery] EquipoDisponibleFilterDTO equipoDisponibleFilterDTO)
         {
             try
             {
-                var result = AD.GetEquiposDisponible(equipoDisponibleFilterDTO);
+                var result = await AD.GetEquiposDisponibleAsync(equipoDisponibleFilterDTO);
 
                 if (result == null)
                 {
                     return NotFound();
                 }
                 return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ErroresApi.Mensaje(ex));
+            }
+        }
+
+        // ===== Dashboard (Fase 3): los widgets reciben solo lo que muestran =====
+
+        [HttpGet]
+        [Route("Dashboard/TopModelos")]
+        [RequierePermiso(PermisosApi.EquiposVendidos, PermisosApi.VerUtilidades)]
+        public async Task<ActionResult<List<DashboardTopModeloDTO>>> GetDashboardTopModelos(
+            [FromQuery] string fechaInicioFactura, [FromQuery] string fechaFinalFactura, [FromQuery] int almacen = 4, [FromQuery] int limite = 5)
+        {
+            try
+            {
+                return Ok(await AD.GetDashboardTopModelosAsync(fechaInicioFactura, fechaFinalFactura, almacen, limite));
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ErroresApi.Mensaje(ex));
+            }
+        }
+
+        [HttpGet]
+        [Route("Dashboard/TopModelosDetalle")]
+        [RequierePermiso(PermisosApi.EquiposVendidos, PermisosApi.VerUtilidades)]
+        public async Task<ActionResult<List<EquipoVendido>>> GetDashboardTopModelosDetalle(
+            [FromQuery] string modelo, [FromQuery] string fechaInicioFactura, [FromQuery] string fechaFinalFactura, [FromQuery] int almacen = 4)
+        {
+            try
+            {
+                return Ok(await AD.GetDashboardTopModelosDetalleAsync(modelo, fechaInicioFactura, fechaFinalFactura, almacen));
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ErroresApi.Mensaje(ex));
+            }
+        }
+
+        /// <param name="ahora">Fecha y hora local del navegador: los dias en inventario se cuentan hasta ese momento.</param>
+        [HttpGet]
+        [Route("Dashboard/EquiposLentos")]
+        [RequierePermiso(PermisosApi.ConsEquipos, PermisosApi.VerUtilidades)]
+        public async Task<ActionResult<List<DashboardEquipoLentoDTO>>> GetDashboardEquiposLentos(
+            [FromQuery] DateTime? ahora, [FromQuery] int almacen = 4, [FromQuery] int limite = 5)
+        {
+            try
+            {
+                return Ok(await AD.GetDashboardEquiposLentosAsync(ahora ?? DateTime.Now, almacen, limite));
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ErroresApi.Mensaje(ex));
+            }
+        }
+
+        [HttpGet]
+        [Route("Dashboard/EquiposLentosDetalle")]
+        [RequierePermiso(PermisosApi.ConsEquipos, PermisosApi.VerUtilidades)]
+        public async Task<ActionResult<List<EquipoDisponibleDTO>>> GetDashboardEquiposLentosDetalle(
+            [FromQuery] string modelo, [FromQuery] int almacen = 4)
+        {
+            try
+            {
+                return Ok(await AD.GetDashboardEquiposLentosDetalleAsync(modelo, almacen));
             }
             catch (Exception ex)
             {

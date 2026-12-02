@@ -19,7 +19,7 @@ namespace MVSystemApi.Interfaz
 
         // --------------- Utilidades ------------------------//
         DataTable Vendedor_Consulta_Combo();
-        DataTable GetDetalleAbonosUtilidades(int? sucursal, DateTime FI, DateTime FF);
+        Task<DataTable> GetDetalleAbonosUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF);
 
         #region  // ------------- equipos ---------------------//
         DataTable Equipo_Busca_Disponible(string Equipo, int Id_Almacen);
@@ -35,8 +35,13 @@ namespace MVSystemApi.Interfaz
         DataTable Get_Marcas_Combo();
         DataTable Get_Modelos_Combo(int? ID_Marca);
         DataTable Get_Suplidor_Combo();
-        public DataTable GetEquiposDisponible(EquipoDisponibleFilterDTO equipoDisponibleFilterDTO);
-        public DataTable GetEquiposVendidos(EquipoVendidoFilter equipoVendidoFilter);
+        Task<DataTable> GetEquiposDisponibleAsync(EquipoDisponibleFilterDTO equipoDisponibleFilterDTO);
+        Task<DataTable> GetEquiposVendidosAsync(EquipoVendidoFilter equipoVendidoFilter);
+        // Dashboard: widgets agrupados en la base (Fase 3)
+        Task<DataTable> GetDashboardTopModelosAsync(string fechaInicioFactura, string fechaFinalFactura, int almacen, int limite);
+        Task<DataTable> GetDashboardTopModelosDetalleAsync(string modelo, string fechaInicioFactura, string fechaFinalFactura, int almacen);
+        Task<DataTable> GetDashboardEquiposLentosAsync(DateTime ahora, int almacen, int limite);
+        Task<DataTable> GetDashboardEquiposLentosDetalleAsync(string modelo, int almacen);
         public SqlDataReader GetEquipoByImei(string imei);
         public DataTable GetEquiposTranferidos(int? idTransferencia);
         public DataTable GetEquiposRecibidos(CriterioFilters filterData);
@@ -84,7 +89,7 @@ namespace MVSystemApi.Interfaz
         #endregion
 
         #region // ------------ Facturacion -------------------------
-        DataTable GetUtilidades(int? sucursal, DateTime FI, DateTime FF); // trae la lista de vendedores
+        Task<DataTable> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF);
         DataTable Accesorios_Consulta_Facturacion(int? Id_accesorio, int? id_sucu);
         DataTable GetCanalesLista(int Id_Canal);
         DataTable Tipos_Pagos_Cata_Consulta_Combo();

@@ -81,7 +81,7 @@ Agregar en `Equipo_Configuracion` la columna `Configuracion_Texto VARCHAR(200) N
 Solo los que pidan las tareas de la Fase 1, comprobados con el plan de ejecución. Script idempotente (`IF NOT EXISTS`), **de noche**, primero pruebas y luego principal **y espejo**. Verificar que facturar no se vuelve más lento.
 
 ## Resultado de las fases 1 y 2 (01/12/2026, GAPMOVILES_E)
-Aplicado en GAPMOVILES_E y su espejo: tareas 1.0–1.3 (`SCRIPT_RENDIMIENTO_COMPLETO.sql`) y 6 índices (`SCRIPT_RENDIMIENTO_INDICES.sql`). **Falta aplicarlo en las demás empresas** (principal y espejo).
+Aplicado en GAPMOVILES_E y su espejo: tareas 1.0–1.3 (`SCRIPT_RENDIMIENTO_COMPLETO.sql`) y 6 índices (entonces en `SCRIPT_RENDIMIENTO_INDICES.sql`; hoy son la sección 6 de `SCRIPT_RENDIMIENTO_COMPLETO.sql`). **Falta aplicarlo en las demás empresas** (principal y espejo).
 
 | Pantalla (sola) | Antes | Ahora |
 |---|---|---|
@@ -219,7 +219,7 @@ Application Insights no recibe datos (0 muestras): el API no está enviando tele
 Con lo medido hoy **no hace falta**: la base y el API tienen CPU de sobra fuera de picos. Volver a evaluar después de las fases 3 y 4.
 
 ## Fase 6 – Llevar a las demás empresas
-Cuando GAPMOVILES esté validado: correr `SCRIPT_RENDIMIENTO_COMPLETO.sql` y `SCRIPT_RENDIMIENTO_INDICES.sql` en principal y espejo de todas las bases (índices de noche). Verificar con una consulta que todas tengan las versiones nuevas y los 6 índices.
+Cuando GAPMOVILES esté validado, correr **una sola vez** `SCRIPT_RENDIMIENTO_COMPLETO.sql` en principal y espejo de todas las bases. Es un solo script: SP en las secciones 1 a 5 e índices en la sección 6. Si la base todavía no tiene los índices, correrlo de noche. Al final del script hay una "verificación general" comentada que debe dar Faltan = 0 (8 SP y 6 índices). Orden al desplegar: script, luego API, luego front.
 
 ## Entrega de cada tarea
 1. SP modificado y script (`CREATE OR ALTER`, idempotente). 2. Lecturas y tiempos **antes y después** con los mismos parámetros. 3. Prueba de que el resultado es idéntico. 4. En qué bases va (primero pruebas; luego principal y espejo de todas las empresas). 5. Supuestos o dudas. 6. **No continuar** sin aprobación.

@@ -1,9 +1,12 @@
 -- ============================================================
 -- SCRIPT_RENDIMIENTO_COMPLETO.sql
 -- Plan de rendimiento (docs/PLAN_RENDIMIENTO_GAPMOVILES.md). Este archivo acumula los SP de todas las tareas.
--- Idempotente (CREATE OR ALTER): se puede correr completo aunque algunas secciones ya esten aplicadas.
--- Ahora: GAPMOVILES_E y su espejo (en Azure no hay USE: conectar SSMS a cada base y correr el script completo una vez).
--- Despues: principal y espejo de las demas empresas.
+-- UN SOLO SCRIPT con todas las mejoras de base de datos del plan: SP (secciones 1 a 5) e indices (seccion 6).
+-- Se corre UNA vez en cada base (principal y espejo de cada empresa). En Azure no hay USE: conectar SSMS a cada
+-- base y ejecutar el archivo completo. Al inicio imprime el nombre de la base en Mensajes para confirmar.
+-- Idempotente: se puede volver a correr sin romper nada (CREATE OR ALTER; indices con IF NOT EXISTS).
+-- Si en esa base los indices todavia no existen, correrlo de noche (ver seccion 6).
+-- Orden al desplegar: este script -> API -> front (sin la seccion 5 los widgets del Dashboard fallan).
 --
 -- Secciones:
 --   1) Proc_Equipo_Disponible_Consulta  (Tarea 1.0: configuracion de laptop solo en la pagina y solo si es laptop)
@@ -11,11 +14,12 @@
 --   3) Ver_Utilidades_Abonos_Credito_Detalle  (Tarea 1.1: Historio_Pagos y Detalle_Facturas se leen una vez)
 --   4) Ver_Utilidades_Precio_Detalle  (Tarea 1.3: Facturas y Detalle_Facturas se leen una vez)
 --   5) SP del Dashboard: Proc_Dashboard_Top_Modelos(_Detalle) y Proc_Dashboard_Equipos_Lentos(_Detalle) (Fase 3, tarea 3)
+--   6) Indices de apoyo (Fase 2): 6 indices no clustered en Detalle_Facturas, Historio_Pagos, Facturas y Equipos
 --   V) Verificaciones de solo lectura (COMENTADAS), correr en SSMS ANTES de aplicar:
 --        V.1) Tareas 1.0 y 1.2 (secciones 1 y 2)
 --        V.2) Tarea 1.1 (seccion 3)
 --        V.3) Tarea 1.3 (seccion 4)
--- Fecha: 2026-12-01
+-- Fecha: 2026-12-01 (indices incorporados el 2026-12-02)
 -- ============================================================
 SET ANSI_NULLS ON
 GO
@@ -768,6 +772,150 @@ BEGIN
     OPTION (RECOMPILE);
 END
 GO
+
+
+-- ============================================================
+-- SECCION 6: Indices de apoyo (Fase 2)
+-- Antes estaban en SCRIPT_RENDIMIENTO_INDICES.sql (ya no existe; todo va en este archivo).
+-- Idempotente: cada indice se crea solo si no existe uno con ese nombre en esa tabla; si a la tabla le falta
+-- una columna (esquema distinto en alguna empresa), ese indice se salta y se avisa en Mensajes.
+-- ONLINE: se intenta ONLINE = ON; si la edicion no lo admite se repite con ONLINE = OFF (la tabla queda bloqueada
+-- unos segundos mientras se crea). Por eso, en una base donde los indices todavia no existen, correr de noche.
+--   IX_Detalle_Facturas_Factura   Detalle_Facturas (Numero_Factura, LiteralF)
+--   IX_Detalle_Facturas_Equipo    Detalle_Facturas (ID_Equipo)
+--   IX_Historio_Pagos_Factura     Historio_Pagos (Numero_factura, Id_Sucursal, id_Cliente_Suplidor)
+--   IX_Historio_Pagos_Fecha       Historio_Pagos (Fecha_registro)
+--   IX_Facturas_Fecha             Facturas (Fecha_Registro)
+--   IX_Equipos_Disponible_Almacen Equipos (Disponible, ID_Almacen)
+-- ============================================================
+SET NOCOUNT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DECLARE @Indices TABLE (
+    Orden   INT PRIMARY KEY,
+    Tabla   SYSNAME,
+    Nombre  SYSNAME,
+    Clave   NVARCHAR(400),
+    Incluye NVARCHAR(800)
+);
+
+INSERT @Indices (Orden, Tabla, Nombre, Clave, Incluye) VALUES
+-- 1) Detalle por factura: #D de Ver_Utilidades_Precio_Detalle, #Detalle de Ver_Utilidades_Abonos_Credito_Detalle
+(1, 'Detalle_Facturas', 'IX_Detalle_Facturas_Factura',
+    'Numero_Factura, LiteralF',
+    'Estado, ID_Tipo, ID_Equipo, cantidad, Total, Itbis, Costo_Equipo'),
+-- 2) Detalle por equipo: union Equipos.Imei = Detalle_Facturas.ID_Equipo de Proc_Equipo_Consulta_Vendidos.
+--    Total, Itbis y Fecha_registro agregados (los lee Vendidos: Precio Vendido, Itbis, Fecha facturado y filtro de fecha).
+(2, 'Detalle_Facturas', 'IX_Detalle_Facturas_Equipo',
+    'ID_Equipo',
+    'Numero_Factura, LiteralF, Estado, ID_Tipo, Total, Itbis, Fecha_registro'),
+-- 3) Pagos por factura: #Pagos de Ver_Utilidades_Abonos_Credito_Detalle (saldo actual y retencion acumulada)
+(3, 'Historio_Pagos', 'IX_Historio_Pagos_Factura',
+    'Numero_factura, Id_Sucursal, id_Cliente_Suplidor',
+    'Estado, Id, Fecha_registro, Pendiente, Monto_Retencion_Tarjeta, Total_Abono'),
+-- 4) Pagos por fecha: #Abonos de Ver_Utilidades_Abonos_Credito_Detalle y bloque ABONOS_CREDITO de Ver_Utilidades_Precio_Detalle
+(4, 'Historio_Pagos', 'IX_Historio_Pagos_Fecha',
+    'Fecha_registro',
+    'Id_Sucursal, Numero_factura, id_Cliente_Suplidor, Total_Abono, Estado'),
+-- 5) Facturas por fecha: #F de Ver_Utilidades_Precio_Detalle y rango de fechas de Proc_Facturas_Consulta.
+--    Numero_Factura y Literal (clave de la PK clustered) ya van incluidas solas.
+(5, 'Facturas', 'IX_Facturas_Fecha',
+    'Fecha_Registro',
+    'Estado, ID_Tipo_Pagos, ID_Tipo_Factura, ID_Sucursal, ID_Vendedor, ID_Cliente, Total, Itbis, Monto_Retencion_Tarjeta'),
+-- 6) Equipos disponibles: SUM(Costo_Equipo) de Proc_Equipo_Disponible_Consulta (cubierto completo) y #Temporal.
+--    Imei (clave de la PK clustered) ya va incluida sola.
+(6, 'Equipos', 'IX_Equipos_Disponible_Almacen',
+    'Disponible, ID_Almacen',
+    'ID_Modelo, ID_Suplidor, Costo_Equipo, Precio_Detalle, Precio_Por_Mayor, Fecha_registro');
+
+DECLARE @i INT = 1, @Max INT = (SELECT MAX(Orden) FROM @Indices);
+DECLARE @Tabla SYSNAME, @Nombre SYSNAME, @Clave NVARCHAR(400), @Incluye NVARCHAR(800);
+DECLARE @Faltan NVARCHAR(400), @Sql NVARCHAR(MAX);
+
+WHILE @i <= @Max
+BEGIN
+    SELECT @Tabla = Tabla, @Nombre = Nombre, @Clave = Clave, @Incluye = Incluye
+      FROM @Indices WHERE Orden = @i;
+
+    IF OBJECT_ID('dbo.' + @Tabla, 'U') IS NULL
+        PRINT 'SALTADO ' + @Nombre + ': no existe la tabla dbo.' + @Tabla + '.';
+    ELSE IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.' + @Tabla) AND name = @Nombre)
+        PRINT 'YA EXISTE ' + @Nombre + ' (sin cambios).';
+    ELSE
+    BEGIN
+        -- Columnas de la definicion que no existen en esta base
+        SELECT @Faltan = STRING_AGG(LTRIM(RTRIM(s.value)), ', ')
+          FROM STRING_SPLIT(@Clave + ',' + @Incluye, ',') s
+         WHERE COL_LENGTH('dbo.' + @Tabla, LTRIM(RTRIM(s.value))) IS NULL;
+
+        IF @Faltan IS NOT NULL
+            PRINT 'SALTADO ' + @Nombre + ': faltan columnas en dbo.' + @Tabla + ': ' + @Faltan + '. Revisar el esquema.';
+        ELSE
+        BEGIN
+            SET @Sql = N'CREATE NONCLUSTERED INDEX ' + QUOTENAME(@Nombre) + N' ON dbo.' + QUOTENAME(@Tabla)
+                     + N' (' + @Clave + N') INCLUDE (' + @Incluye + N')';
+            BEGIN TRY
+                EXEC (@Sql + N' WITH (ONLINE = ON);');
+                PRINT 'CREADO ' + @Nombre + ' (ONLINE).';
+            END TRY
+            BEGIN CATCH
+                PRINT 'ONLINE no disponible para ' + @Nombre + ' (' + ERROR_MESSAGE() + '). Se crea con ONLINE = OFF.';
+                EXEC (@Sql + N' WITH (ONLINE = OFF);');
+                PRINT 'CREADO ' + @Nombre + ' (OFFLINE).';
+            END CATCH
+        END
+    END
+
+    SET @Faltan = NULL;
+    SET @i += 1;
+END
+GO
+
+-- ============================================================
+-- VERIFICACION (solo lectura): indices creados, columnas y tamano en MB.
+-- Quitar el comentario y ejecutar despues del script. Esperado: 6 filas.
+-- ============================================================
+/*
+SELECT  t.name                         AS Tabla,
+        i.name                         AS Indice,
+        (SELECT STRING_AGG(c.name, ', ') WITHIN GROUP (ORDER BY ic.key_ordinal)
+           FROM sys.index_columns ic
+           JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+          WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0)      AS Clave,
+        (SELECT STRING_AGG(c.name, ', ') WITHIN GROUP (ORDER BY ic.index_column_id)
+           FROM sys.index_columns ic
+           JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+          WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1) AS Incluye,
+        SUM(ps.row_count)                                       AS Filas,
+        CAST(SUM(ps.used_page_count) * 8 / 1024.0 AS DECIMAL(10, 2)) AS Tamano_MB
+FROM sys.indexes i
+JOIN sys.tables t ON t.object_id = i.object_id
+JOIN sys.dm_db_partition_stats ps ON ps.object_id = i.object_id AND ps.index_id = i.index_id
+WHERE i.name IN ('IX_Detalle_Facturas_Factura', 'IX_Detalle_Facturas_Equipo',
+                 'IX_Historio_Pagos_Factura',   'IX_Historio_Pagos_Fecha',
+                 'IX_Facturas_Fecha',           'IX_Equipos_Disponible_Almacen')
+GROUP BY t.name, i.name, i.object_id, i.index_id
+ORDER BY t.name, i.name;
+*/
+
+-- VERIFICACION GENERAL (solo lectura): todo lo de este script quedo en la base. Esperado: Faltan = 0 en las dos filas.
+/*
+SELECT 'SP' AS Tipo, 8 AS Esperados,
+       (SELECT COUNT(*) FROM sys.procedures WHERE name IN ('Proc_Equipo_Disponible_Consulta', 'Proc_Equipo_Consulta_Vendidos',
+            'Ver_Utilidades_Abonos_Credito_Detalle', 'Ver_Utilidades_Precio_Detalle', 'Proc_Dashboard_Top_Modelos',
+            'Proc_Dashboard_Top_Modelos_Detalle', 'Proc_Dashboard_Equipos_Lentos', 'Proc_Dashboard_Equipos_Lentos_Detalle')) AS Encontrados,
+       8 - (SELECT COUNT(*) FROM sys.procedures WHERE name IN ('Proc_Equipo_Disponible_Consulta', 'Proc_Equipo_Consulta_Vendidos',
+            'Ver_Utilidades_Abonos_Credito_Detalle', 'Ver_Utilidades_Precio_Detalle', 'Proc_Dashboard_Top_Modelos',
+            'Proc_Dashboard_Top_Modelos_Detalle', 'Proc_Dashboard_Equipos_Lentos', 'Proc_Dashboard_Equipos_Lentos_Detalle')) AS Faltan
+UNION ALL
+SELECT 'Indices', 6,
+       (SELECT COUNT(*) FROM sys.indexes WHERE name IN ('IX_Detalle_Facturas_Factura', 'IX_Detalle_Facturas_Equipo', 'IX_Historio_Pagos_Factura',
+            'IX_Historio_Pagos_Fecha', 'IX_Facturas_Fecha', 'IX_Equipos_Disponible_Almacen')),
+       6 - (SELECT COUNT(*) FROM sys.indexes WHERE name IN ('IX_Detalle_Facturas_Factura', 'IX_Detalle_Facturas_Equipo', 'IX_Historio_Pagos_Factura',
+            'IX_Historio_Pagos_Fecha', 'IX_Facturas_Fecha', 'IX_Equipos_Disponible_Almacen'));
+*/
 
 -- ============================================================
 -- SECCION V: VERIFICACIONES DE SOLO LECTURA (COMENTADAS)

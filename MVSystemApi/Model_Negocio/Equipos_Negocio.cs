@@ -61,11 +61,12 @@ namespace MVSystemApi.Model
             return result;
         }
      
-        internal object GetEquiposDisponible(EquipoDisponibleFilterDTO equipoDisponibleFilterDTO)
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta (mismo mapeo y misma respuesta)
+        internal async Task<List<EquipoDisponibleDTO>> GetEquiposDisponibleAsync(EquipoDisponibleFilterDTO equipoDisponibleFilterDTO)
         {
+            var tabla = await Ac.GetEquiposDisponibleAsync(equipoDisponibleFilterDTO);
 
-
-            var result = (from dt in Ac.GetEquiposDisponible(equipoDisponibleFilterDTO).AsEnumerable()
+            var result = (from dt in tabla.AsEnumerable()
                           select new EquipoDisponibleDTO
                           {
                               Imei = Convert.ToString(dt["Imei"]),
@@ -97,11 +98,69 @@ namespace MVSystemApi.Model
                           }).ToList();
             return result;
         }
-        internal object GetEquiposVendidos(EquipoVendidoFilter equipoVendidoFilter)
+        // ===== Dashboard (Fase 3): widgets agrupados en la base =====
+
+        internal async Task<List<DashboardTopModeloDTO>> GetDashboardTopModelosAsync(string fechaInicioFactura, string fechaFinalFactura, int almacen, int limite)
         {
+            var dt = await Ac.GetDashboardTopModelosAsync(fechaInicioFactura, fechaFinalFactura, almacen, limite);
+            return dt.AsEnumerable().Select(r => new DashboardTopModeloDTO
+            {
+                Modelo = Convert.ToString(r["Modelo"]),
+                CantidadVendida = Convert.ToInt32(r["CantidadVendida"]),
+                TotalVentas = Convert.ToDecimal(r["TotalVentas"]),
+                TotalCostos = Convert.ToDecimal(r["TotalCostos"]),
+                DiasPromedioRotacion = Convert.ToDouble(r["DiasPromedioRotacion"])
+            }).ToList();
+        }
 
+        /// <summary>Equipos vendidos de un modelo: mismos campos y mismo formato que GetEquiposVendidos.</summary>
+        internal async Task<List<EquipoVendido>> GetDashboardTopModelosDetalleAsync(string modelo, string fechaInicioFactura, string fechaFinalFactura, int almacen)
+        {
+            var dt = await Ac.GetDashboardTopModelosDetalleAsync(modelo, fechaInicioFactura, fechaFinalFactura, almacen);
+            return dt.AsEnumerable().Select(r => new EquipoVendido
+            {
+                Imei = Convert.ToString(r["Imei"]),
+                Cliente = Convert.ToString(r["Cliente"]),
+                PrecioVendido = Convert.ToDecimal(r["Precio Vendido"]),
+                FechaFacturado = Convert.ToString(r["Fecha facturado"]),
+                FechaRegistro = Convert.ToString(r["Fecha_registro"])
+            }).ToList();
+        }
 
-            var result = (from dt in Ac.GetEquiposVendidos(equipoVendidoFilter).AsEnumerable()
+        internal async Task<List<DashboardEquipoLentoDTO>> GetDashboardEquiposLentosAsync(DateTime ahora, int almacen, int limite)
+        {
+            var dt = await Ac.GetDashboardEquiposLentosAsync(ahora, almacen, limite);
+            return dt.AsEnumerable().Select(r => new DashboardEquipoLentoDTO
+            {
+                Modelo = Convert.ToString(r["Modelo"]),
+                DiasPromedio = Convert.ToInt32(r["DiasPromedio"]),
+                CantidadEquipos = Convert.ToInt32(r["CantidadEquipos"]),
+                CostoTotal = Convert.ToDecimal(r["CostoTotal"]),
+                Almacen = Convert.ToString(r["Almacen"])
+            }).ToList();
+        }
+
+        /// <summary>Equipos disponibles de un modelo: mismos campos y mismo formato que GetEquiposDisponible.</summary>
+        internal async Task<List<EquipoDisponibleDTO>> GetDashboardEquiposLentosDetalleAsync(string modelo, int almacen)
+        {
+            var dt = await Ac.GetDashboardEquiposLentosDetalleAsync(modelo, almacen);
+            return dt.AsEnumerable().Select(r => new EquipoDisponibleDTO
+            {
+                Imei = Convert.ToString(r["Imei"]),
+                Descripcion = Convert.ToString(r["Descripcion"]),
+                Suplidor = Convert.ToString(r["Suplidor"]),
+                DescripcionAlmacen = Convert.ToString(r["Descripcion_Almacen"]),
+                CostoEquipo = Convert.ToDecimal(r["Costo"]),
+                Fecharegistro = Convert.ToString(r["Fecha_registro"])
+            }).ToList();
+        }
+
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta (mismo mapeo y misma respuesta)
+        internal async Task<List<EquipoVendido>> GetEquiposVendidosAsync(EquipoVendidoFilter equipoVendidoFilter)
+        {
+            var tabla = await Ac.GetEquiposVendidosAsync(equipoVendidoFilter);
+
+            var result = (from dt in tabla.AsEnumerable()
                           select new EquipoVendido
                           {
                               Imei = Convert.ToString(dt["Imei"]),

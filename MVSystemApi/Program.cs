@@ -16,6 +16,18 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Rendimiento (Tarea 4.1): minimo de hilos del pool. El acceso a datos es sincrono (cada consulta ocupa un hilo)
+// y con el minimo por defecto (= nucleos, 1 en el plan actual) el pool agrega solo ~1 hilo cada 0.5 s: el Dashboard
+// lanza ~6 consultas a la vez y las peticiones hacen cola. 30 = limite de trabajadores concurrentes de Azure SQL Basic.
+// Configurable sin recompilar: Rendimiento:MinHilosTrabajo / Rendimiento:MinHilosES (no es un tope, el pool puede crecer mas).
+{
+    ThreadPool.GetMinThreads(out var minTrabajoActual, out var minEsActual);
+    ThreadPool.GetMaxThreads(out var maxTrabajo, out var maxEs);
+    var minTrabajo = Math.Min(Math.Max(builder.Configuration.GetValue("Rendimiento:MinHilosTrabajo", 30), minTrabajoActual), maxTrabajo);
+    var minEs = Math.Min(Math.Max(builder.Configuration.GetValue("Rendimiento:MinHilosES", 30), minEsActual), maxEs);
+    ThreadPool.SetMinThreads(minTrabajo, minEs);
+}
+
 // Fallos de sincronizacion con la base espejo ([SYNC-FALLO]) a un archivo permanente (LogFiles\sync-fallos-AAAAMM.log)
 builder.Logging.AddProvider(new SyncFallosLoggerProvider(builder.Environment.ContentRootPath));
 

@@ -18,12 +18,12 @@ namespace MVSystemApi.Controllers
 
         [HttpGet()]
         [Route("GetUtilidades")]
-        public ActionResult<Utilidades> Utilidades(int? sucursal, DateTime FI, DateTime FF)
+        public async Task<ActionResult<Utilidades>> Utilidades(int? sucursal, DateTime FI, DateTime FF)
         {
 
             try
             {
-                var lista = AD.GetUtilidades(sucursal,FI,FF);
+                var lista = await AD.GetUtilidadesAsync(sucursal, FI, FF);
                 if (lista == null)
                 {
                     return NotFound();
@@ -57,11 +57,11 @@ namespace MVSystemApi.Controllers
 
         [HttpGet]
         [Route("GetDetalleAbonos")]
-        public ActionResult<List<DTO.UtilidadAbonoDetalleDTO>> GetDetalleAbonos(int? sucursal, DateTime FI, DateTime FF)
+        public async Task<ActionResult<List<DTO.UtilidadAbonoDetalleDTO>>> GetDetalleAbonos(int? sucursal, DateTime FI, DateTime FF)
         {
             try
             {
-                return Ok(AD.GetDetalleAbonos(sucursal, FI, FF));
+                return Ok(await AD.GetDetalleAbonosAsync(sucursal, FI, FF));
             }
             catch (Exception ex)
             {

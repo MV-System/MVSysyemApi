@@ -2131,43 +2131,24 @@ SELECT ID_Equipo, Descripcion, ID_Tipo, cantidad, precio, SubTotal, Descuento, I
             }
         }
 
-        public DataTable GetEquiposDisponible(EquipoDisponibleFilterDTO equipoDisponibleFilterDTO)
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta; conexion local que siempre se cierra.
+        public Task<DataTable> GetEquiposDisponibleAsync(EquipoDisponibleFilterDTO equipoDisponibleFilterDTO)
         {
-            try
+            return ConsultarSpAsync("Proc_Equipo_Disponible_Consulta", p =>
             {
-                cn.Open();
-
-                SqlCommand cmd = cn.CreateCommand();
-                SqlDataAdapter da = new SqlDataAdapter(cmd);
-                DataTable dt = new DataTable();
-
-
-                cmd.CommandText = "Proc_Equipo_Disponible_Consulta";
-                cmd.CommandType = CommandType.StoredProcedure;
-                cmd.Parameters.AddWithValue("@Almacen", equipoDisponibleFilterDTO.Almacen);
-                cmd.Parameters.AddWithValue("@Suplidor", equipoDisponibleFilterDTO.Suplidor);
-                cmd.Parameters.AddWithValue("@Imei", equipoDisponibleFilterDTO.Imei);
-                cmd.Parameters.AddWithValue("@ID_Modelo", equipoDisponibleFilterDTO.Modelo);
-                cmd.Parameters.AddWithValue("@Grupo", (object)equipoDisponibleFilterDTO.Grupo ?? DBNull.Value);
+                p.AddWithValue("@Almacen", equipoDisponibleFilterDTO.Almacen);
+                p.AddWithValue("@Suplidor", equipoDisponibleFilterDTO.Suplidor);
+                p.AddWithValue("@Imei", equipoDisponibleFilterDTO.Imei);
+                p.AddWithValue("@ID_Modelo", equipoDisponibleFilterDTO.Modelo);
+                p.AddWithValue("@Grupo", (object)equipoDisponibleFilterDTO.Grupo ?? DBNull.Value);
                 // Solo se envia cuando se filtra por marca: una base sin el SP actualizado sigue funcionando sin cambios
                 if (equipoDisponibleFilterDTO.Marca.HasValue && equipoDisponibleFilterDTO.Marca.Value > 0)
-                    cmd.Parameters.AddWithValue("@ID_Marca", equipoDisponibleFilterDTO.Marca.Value);
-                cmd.Parameters.AddWithValue("@PageIndex", equipoDisponibleFilterDTO.PageIndex);
-                cmd.Parameters.AddWithValue("@PageSize", equipoDisponibleFilterDTO.PageSize);
-                cmd.Parameters.AddWithValue("@Fecha_Inicio", equipoDisponibleFilterDTO.FechaInicio);
-                cmd.Parameters.AddWithValue("@Fecha_Final", equipoDisponibleFilterDTO.FechaFinal);
-
-                //cmd.Parameters.AddWithValue("@criterio", criterio);
-                cmd.ExecuteNonQuery();
-                da.Fill(dt);
-                cn.Close();
-                return dt;
-            }
-            catch (Exception)
-            {
-                throw;
-            }
-
+                    p.AddWithValue("@ID_Marca", equipoDisponibleFilterDTO.Marca.Value);
+                p.AddWithValue("@PageIndex", equipoDisponibleFilterDTO.PageIndex);
+                p.AddWithValue("@PageSize", equipoDisponibleFilterDTO.PageSize);
+                p.AddWithValue("@Fecha_Inicio", equipoDisponibleFilterDTO.FechaInicio);
+                p.AddWithValue("@Fecha_Final", equipoDisponibleFilterDTO.FechaFinal);
+            });
         }
         public DataTable GetEquiposTranferidos(int? idTransferencia)
         {
@@ -2286,36 +2267,97 @@ SELECT ID_Equipo, Descripcion, ID_Tipo, cantidad, precio, SubTotal, Descuento, I
         //    }
 
         //}
-        public DataTable GetEquiposVendidos(EquipoVendidoFilter f)
+        // ===== Dashboard: widgets agrupados en la base (Fase 3). Asincronos y con conexion local que siempre se cierra. =====
+
+        /// <summary>Ejecuta un SP de consulta y devuelve su resultado en un DataTable.</summary>
+        private async Task<DataTable> ConsultarSpAsync(string sp, Action<SqlParameterCollection> parametros)
         {
-            DataTable dt = new DataTable();
+            using var cn = new SqlConnection(_connectionStrings);
+            using var cmd = new SqlCommand(sp, cn) { CommandType = CommandType.StoredProcedure };
+            parametros(cmd.Parameters);
+            await cn.OpenAsync();
+            using var reader = await cmd.ExecuteReaderAsync();
 
-            using (SqlCommand cmd = new SqlCommand("Proc_Equipo_Consulta_Vendidos", cn))
+            // Igual que SqlDataAdapter.Fill: columnas solo con nombre y tipo (DataTable.Load agregaria restricciones del
+            // esquema: no nulos, solo lectura, longitud). Nombres repetidos se numeran como en Fill (Nombre1, Nombre2…).
+            var dt = new DataTable();
+            for (int i = 0; i < reader.FieldCount; i++)
             {
-                cmd.CommandType = CommandType.StoredProcedure;
-
-                cmd.Parameters.Add("@Almacen", SqlDbType.Int).Value = f.Almacen;
-                cmd.Parameters.Add("@Imei", SqlDbType.VarChar, 30).Value = f.Imei ?? "";
-                cmd.Parameters.Add("@Telefono", SqlDbType.BigInt).Value = f.Telefono;
-                cmd.Parameters.Add("@Suplidor", SqlDbType.VarChar, 150).Value = f.Suplidor ?? "";
-                cmd.Parameters.Add("@Vendedor", SqlDbType.VarChar, 150).Value = f.Vendedor ?? "";
-                cmd.Parameters.Add("@ID_Modelo", SqlDbType.Int).Value = f.Modelo;
-                cmd.Parameters.Add("@PageIndex", SqlDbType.Int).Value = f.PageIndex;
-                cmd.Parameters.Add("@PageSize", SqlDbType.Int).Value = f.PageSize;
-                cmd.Parameters.Add("@Fecha_Inicio", SqlDbType.VarChar, 50).Value = f.FechaInicio ?? "";
-                cmd.Parameters.Add("@Fecha_Final", SqlDbType.VarChar, 50).Value = f.FechaFinal ?? "";
-                cmd.Parameters.Add("@Fecha_factura_Inicial", SqlDbType.VarChar, 50).Value = f.FechaInicioFactura ?? "";
-                cmd.Parameters.Add("@Fecha_factura_Final", SqlDbType.VarChar, 50).Value = f.FechaFinalFactura ?? "";
-
-                using (SqlDataAdapter da = new SqlDataAdapter(cmd))
-                {
-                    cn.Open();
-                    da.Fill(dt);
-                    cn.Close();
-                }
+                string nombre = reader.GetName(i);
+                string unico = nombre;
+                for (int n = 1; dt.Columns.Contains(unico); n++) unico = nombre + n;
+                dt.Columns.Add(unico, reader.GetFieldType(i));
             }
-
+            var valores = new object[reader.FieldCount];
+            dt.BeginLoadData();
+            while (await reader.ReadAsync())
+            {
+                reader.GetValues(valores);
+                dt.LoadDataRow(valores, true);
+            }
+            dt.EndLoadData();
             return dt;
+        }
+
+        public Task<DataTable> GetDashboardTopModelosAsync(string fechaInicioFactura, string fechaFinalFactura, int almacen, int limite)
+        {
+            return ConsultarSpAsync("Proc_Dashboard_Top_Modelos", p =>
+            {
+                p.Add("@Fecha_factura_Inicial", SqlDbType.VarChar, 50).Value = fechaInicioFactura ?? "";
+                p.Add("@Fecha_factura_Final", SqlDbType.VarChar, 50).Value = fechaFinalFactura ?? "";
+                p.Add("@Almacen", SqlDbType.Int).Value = almacen;
+                p.Add("@Limite", SqlDbType.Int).Value = limite;
+            });
+        }
+
+        public Task<DataTable> GetDashboardTopModelosDetalleAsync(string modelo, string fechaInicioFactura, string fechaFinalFactura, int almacen)
+        {
+            return ConsultarSpAsync("Proc_Dashboard_Top_Modelos_Detalle", p =>
+            {
+                p.Add("@Modelo", SqlDbType.VarChar, 300).Value = modelo ?? "";
+                p.Add("@Fecha_factura_Inicial", SqlDbType.VarChar, 50).Value = fechaInicioFactura ?? "";
+                p.Add("@Fecha_factura_Final", SqlDbType.VarChar, 50).Value = fechaFinalFactura ?? "";
+                p.Add("@Almacen", SqlDbType.Int).Value = almacen;
+            });
+        }
+
+        public Task<DataTable> GetDashboardEquiposLentosAsync(DateTime ahora, int almacen, int limite)
+        {
+            return ConsultarSpAsync("Proc_Dashboard_Equipos_Lentos", p =>
+            {
+                p.Add("@Ahora", SqlDbType.DateTime).Value = ahora;
+                p.Add("@Almacen", SqlDbType.Int).Value = almacen;
+                p.Add("@Limite", SqlDbType.Int).Value = limite;
+            });
+        }
+
+        public Task<DataTable> GetDashboardEquiposLentosDetalleAsync(string modelo, int almacen)
+        {
+            return ConsultarSpAsync("Proc_Dashboard_Equipos_Lentos_Detalle", p =>
+            {
+                p.Add("@Modelo", SqlDbType.VarChar, 300).Value = modelo ?? "";
+                p.Add("@Almacen", SqlDbType.Int).Value = almacen;
+            });
+        }
+
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta; conexion local que siempre se cierra.
+        public Task<DataTable> GetEquiposVendidosAsync(EquipoVendidoFilter f)
+        {
+            return ConsultarSpAsync("Proc_Equipo_Consulta_Vendidos", p =>
+            {
+                p.Add("@Almacen", SqlDbType.Int).Value = f.Almacen;
+                p.Add("@Imei", SqlDbType.VarChar, 30).Value = f.Imei ?? "";
+                p.Add("@Telefono", SqlDbType.BigInt).Value = f.Telefono;
+                p.Add("@Suplidor", SqlDbType.VarChar, 150).Value = f.Suplidor ?? "";
+                p.Add("@Vendedor", SqlDbType.VarChar, 150).Value = f.Vendedor ?? "";
+                p.Add("@ID_Modelo", SqlDbType.Int).Value = f.Modelo;
+                p.Add("@PageIndex", SqlDbType.Int).Value = f.PageIndex;
+                p.Add("@PageSize", SqlDbType.Int).Value = f.PageSize;
+                p.Add("@Fecha_Inicio", SqlDbType.VarChar, 50).Value = f.FechaInicio ?? "";
+                p.Add("@Fecha_Final", SqlDbType.VarChar, 50).Value = f.FechaFinal ?? "";
+                p.Add("@Fecha_factura_Inicial", SqlDbType.VarChar, 50).Value = f.FechaInicioFactura ?? "";
+                p.Add("@Fecha_factura_Final", SqlDbType.VarChar, 50).Value = f.FechaFinalFactura ?? "";
+            });
         }
 
         public DataTable Equipo_Busca_Disponible(string Equipo, int Id_Almacen)
@@ -3962,69 +4004,35 @@ SELECT TOP (1) NCF_NUMERO, NFCTipoNumero
             return BindList<FacturaReporte>(dt);
         }
 
-        public DataTable GetUtilidades(int? sucursal, DateTime FI, DateTime FF)
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta; conexion local que siempre se cierra.
+        public Task<DataTable> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
         {
-            try
+            if (sucursal == 4)
             {
-                using var cn = new SqlConnection(_connectionStrings);
-                if (sucursal == 4)
-                {
-                    sucursal = null;
-                }
-                Utilidades gana = new Utilidades();
-                cn.Open();
-                //-------------Cargar ComboBox Vendedor------------------------------//
-
-                SqlCommand comando = cn.CreateCommand();
-                comando.CommandText = "Ver_Utilidades_Precio_Detalle";
-                comando.CommandType = CommandType.StoredProcedure;
-
-                comando.Parameters.AddWithValue("@Sucursal", sucursal);
-                comando.Parameters.AddWithValue("@Fecha_Inicio", FI);
-                comando.Parameters.AddWithValue("@Fecha_Final", FF);
-
-                SqlDataAdapter da = new SqlDataAdapter(comando);
-                DataTable dt = new DataTable();
-                da.Fill(dt);
-                cn.Close();
-                return dt;
-
-
+                sucursal = null;
             }
-            catch (Exception)
+            return ConsultarSpAsync("Ver_Utilidades_Precio_Detalle", p =>
             {
-                throw;
-
-            }
+                // Igual que antes: con sucursal null el parametro no se envia y el SP usa su valor por defecto
+                p.AddWithValue("@Sucursal", sucursal);
+                p.AddWithValue("@Fecha_Inicio", FI);
+                p.AddWithValue("@Fecha_Final", FF);
+            });
         }
 
-        public DataTable GetDetalleAbonosUtilidades(int? sucursal, DateTime FI, DateTime FF)
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta; conexion local que siempre se cierra.
+        public Task<DataTable> GetDetalleAbonosUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
         {
-            try
+            if (sucursal == 4)
             {
-                using var cn = new SqlConnection(_connectionStrings);
-                if (sucursal == 4)
-                {
-                    sucursal = null;
-                }
-
-                using var comando = new SqlCommand("dbo.Ver_Utilidades_Abonos_Credito_Detalle", cn)
-                {
-                    CommandType = CommandType.StoredProcedure
-                };
-                comando.Parameters.AddWithValue("@Sucursal", sucursal ?? (object)DBNull.Value);
-                comando.Parameters.AddWithValue("@Fecha_Inicio", FI);
-                comando.Parameters.AddWithValue("@Fecha_Final", FF);
-
-                using var da = new SqlDataAdapter(comando);
-                var dt = new DataTable();
-                da.Fill(dt);
-                return dt;
+                sucursal = null;
             }
-            catch
+            return ConsultarSpAsync("dbo.Ver_Utilidades_Abonos_Credito_Detalle", p =>
             {
-                throw;
-            }
+                p.AddWithValue("@Sucursal", sucursal ?? (object)DBNull.Value);
+                p.AddWithValue("@Fecha_Inicio", FI);
+                p.AddWithValue("@Fecha_Final", FF);
+            });
         }
 
         public DataTable PostEquipoTransferencia(EquipoTransferencia tranferencia)

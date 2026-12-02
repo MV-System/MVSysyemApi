@@ -29,7 +29,7 @@ namespace MVSystemApi.Controllers
 
         [HttpPost]
         [Route("EquipoDisponibleReporte/GetEquiposDisponible")]
-        public IActionResult ReporteEquiposDisponibles(EquipoDisponibleFilterDTO equipoReporte)
+        public async Task<IActionResult> ReporteEquiposDisponibles(EquipoDisponibleFilterDTO equipoReporte)
         {
             try
             {
@@ -37,7 +37,7 @@ namespace MVSystemApi.Controllers
                 equipoReporte.PageSize = int.MaxValue;
 
                 // Obtener los equipos disponibles
-                var equipoDisponibles = (List<EquipoDisponibleDTO>)_equipos_Negocio.GetEquiposDisponible(equipoReporte);
+                var equipoDisponibles = await _equipos_Negocio.GetEquiposDisponibleAsync(equipoReporte);
                 if (equipoDisponibles == null || equipoDisponibles.Count == 0)
                     return NotFound();
 
@@ -64,11 +64,11 @@ namespace MVSystemApi.Controllers
         }
         [HttpPost]
         [Route("EquipoVendidoReporte/GetEquiposVendidos")]
-        public IActionResult ReportEquipoVendido(EquipoVendidoFilter equipoReporte)
+        public async Task<IActionResult> ReportEquipoVendido(EquipoVendidoFilter equipoReporte)
         {
             equipoReporte.PageIndex = 1;
             equipoReporte.PageSize = int.MaxValue;
-            var equipoVendidos = (List<EquipoVendido>)_equipos_Negocio.GetEquiposVendidos(equipoReporte);
+            var equipoVendidos = await _equipos_Negocio.GetEquiposVendidosAsync(equipoReporte);
 
             if (equipoVendidos == null)
                 return NotFound();

@@ -13,12 +13,13 @@ namespace MVSystemApi.Model_Negocio
             Ac = db;
         }
 
-        internal object GetUtilidades(int? sucursal, DateTime FI, DateTime FF)
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta, sin Task.Run (mismo mapeo y misma respuesta).
+        // Lo usan los endpoints GetUtilidades y GetUtilidadesAsync.
+        internal async Task<Utilidades> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
         {
+            var tabla = await Ac.GetUtilidadesAsync(sucursal, FI, FF);
 
-            try
-            {
-                var Lista = (from dt in Ac.GetUtilidades(sucursal,FI,FF).AsEnumerable()
+            var Lista = (from dt in tabla.AsEnumerable()
                              select new Utilidades
                              {
                                  Costo_Equipos = Convert.ToDecimal(dt["Costo_Equipos"]),
@@ -45,17 +46,13 @@ namespace MVSystemApi.Model_Negocio
 
                              }).FirstOrDefault();
 
-                return Lista;
-            }
-            catch (Exception ex)
-            {
-                throw ex;
-            }
+            return Lista;
         }
 
-        internal List<DTO.UtilidadAbonoDetalleDTO> GetDetalleAbonos(int? sucursal, DateTime FI, DateTime FF)
+        // Rendimiento (Tarea 4.2): asincrono de punta a punta (mismo mapeo y misma respuesta)
+        internal async Task<List<DTO.UtilidadAbonoDetalleDTO>> GetDetalleAbonosAsync(int? sucursal, DateTime FI, DateTime FF)
         {
-            var tabla = Ac.GetDetalleAbonosUtilidades(sucursal, FI, FF);
+            var tabla = await Ac.GetDetalleAbonosUtilidadesAsync(sucursal, FI, FF);
             return tabla.AsEnumerable().Select(fila => new DTO.UtilidadAbonoDetalleDTO
             {
                 Id = Convert.ToInt32(fila["Id"]),
@@ -74,42 +71,6 @@ namespace MVSystemApi.Model_Negocio
                 Usuario = Convert.ToString(fila["Usuario"]),
                 Nota = Convert.ToString(fila["Nota"])
             }).ToList();
-        }
-        internal async Task<object> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
-        {
-            try
-            {
-                var data = await Task.Run(() => Ac.GetUtilidades(sucursal, FI, FF).AsEnumerable());
-
-                var lista = (from dt in data
-                             select new Utilidades
-                             {
-                                 Costo_Equipos = Convert.ToDecimal(dt["Costo_Equipos"]),
-                                 Venta_Equipos = Convert.ToDecimal(dt["Venta_Equipos"]),
-                                 Itbis_Equipos = Convert.ToDecimal(dt["Itbis_Equipos"]),
-                                 Ganancia_Equipos = Convert.ToDecimal(dt["Ganancia_Equipos"]),
-                                 Costo_Accesorios = Convert.ToDecimal(dt["Costo_Accesorios"]),
-                                 Venta_Accesorios = Convert.ToDecimal(dt["Venta_Accesorios"]),
-                                 Itbis_Accesorios = Convert.ToDecimal(dt["Itbis_Accesorios"]),
-                                 Ganancia_Accesorios = Convert.ToDecimal(dt["Ganancia_Accesorios"]),
-                                 Costo_Reparaciones = Convert.ToDecimal(dt["Costo_Reparaciones"]),
-                                 Venta_Reparaciones = Convert.ToDecimal(dt["Venta_Reparaciones"]),
-                                 Itbis_Reparaciones = Convert.ToDecimal(dt["Itbis_Reparaciones"]),
-                                 Ganancia_Reparaciones = Convert.ToDecimal(dt["Ganancia_Reparaciones"]),
-                                 Costo_Desbloqueos = Convert.ToDecimal(dt["Costo_Desbloqueos"]),
-                                 Venta_Desbloqueos = Convert.ToDecimal(dt["Venta_Desbloqueos"]),
-                                 Itbis_Desbloqueos = Convert.ToDecimal(dt["Itbis_Desbloqueos"]),
-                                 Ganancia_Desbloqueos = Convert.ToDecimal(dt["Ganancia_Desbloqueos"]),
-                                 Abonos_Credito = Convert.ToDecimal(dt["Abonos_Credito"]),
-                                 Retencion_Tarjeta = dt.Table.Columns.Contains("Retencion_Tarjeta") && dt["Retencion_Tarjeta"] != DBNull.Value ? Convert.ToDecimal(dt["Retencion_Tarjeta"]) : 0m,
-                             }).FirstOrDefault();
-
-                return lista;
-            }
-            catch (Exception ex)
-            {
-                throw ex; // Considera usar "throw;" para mantener la pila de excepciones
-            }
         }
     }
 }

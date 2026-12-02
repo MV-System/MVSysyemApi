@@ -221,5 +221,7 @@ Con lo medido hoy **no hace falta**: la base y el API tienen CPU de sobra fuera 
 ## Fase 6 – Llevar a las demás empresas
 Cuando GAPMOVILES esté validado, correr **una sola vez** `SCRIPT_RENDIMIENTO_COMPLETO.sql` en principal y espejo de todas las bases. Es un solo script: SP en las secciones 1 a 5 e índices en la sección 6. Si la base todavía no tiene los índices, correrlo de noche. Al final del script hay una "verificación general" comentada que debe dar Faltan = 0 (8 SP y 6 índices). Orden al desplegar: script, luego API, luego front.
 
+**✅ Aplicado (02/12/2026):** el usuario corrió el script único en las 12 bases (principal y espejo de GAPMOVILES, BESTPHONE_STORE, TECNOSTYLE, DATAMOVIL, VISIONTECH y SOLUSHOP_TECHNOLOGY). Se verificó con la consola, solo lectura: las 12 tienen los 8 SP en su versión nueva y los 6 índices. En GAPMOVILES hubo que correrlo una segunda vez porque le faltaban los SP del Dashboard. Falta publicar el API y el front desde `ventura`.
+
 ## Entrega de cada tarea
 1. SP modificado y script (`CREATE OR ALTER`, idempotente). 2. Lecturas y tiempos **antes y después** con los mismos parámetros. 3. Prueba de que el resultado es idéntico. 4. En qué bases va (primero pruebas; luego principal y espejo de todas las empresas). 5. Supuestos o dudas. 6. **No continuar** sin aprobación.

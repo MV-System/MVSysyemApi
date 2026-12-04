@@ -15,9 +15,9 @@ namespace MVSystemApi.Model_Negocio
 
         // Rendimiento (Tarea 4.2): asincrono de punta a punta, sin Task.Run (mismo mapeo y misma respuesta).
         // Lo usan los endpoints GetUtilidades y GetUtilidadesAsync.
-        internal async Task<Utilidades> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
+        internal async Task<Utilidades> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
-            var tabla = await Ac.GetUtilidadesAsync(sucursal, FI, FF);
+            var tabla = await Ac.GetUtilidadesAsync(sucursal, FI, FF, vendedor);
 
             var Lista = (from dt in tabla.AsEnumerable()
                              select new Utilidades
@@ -50,9 +50,9 @@ namespace MVSystemApi.Model_Negocio
         }
 
         // Rendimiento (Tarea 4.2): asincrono de punta a punta (mismo mapeo y misma respuesta)
-        internal async Task<List<DTO.UtilidadAbonoDetalleDTO>> GetDetalleAbonosAsync(int? sucursal, DateTime FI, DateTime FF)
+        internal async Task<List<DTO.UtilidadAbonoDetalleDTO>> GetDetalleAbonosAsync(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
-            var tabla = await Ac.GetDetalleAbonosUtilidadesAsync(sucursal, FI, FF);
+            var tabla = await Ac.GetDetalleAbonosUtilidadesAsync(sucursal, FI, FF, vendedor);
             return tabla.AsEnumerable().Select(fila => new DTO.UtilidadAbonoDetalleDTO
             {
                 Id = Convert.ToInt32(fila["Id"]),

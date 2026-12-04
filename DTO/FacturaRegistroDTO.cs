@@ -23,6 +23,8 @@ namespace DTO
         public decimal SubTotal { get; set; }
         public decimal Total { get; set; }
         public decimal Abono { get; set; }
+        // Tipo de pago del abono inicial (solo facturas a crédito con abono). Nulo = comportamiento anterior
+        public int? IdTipoPagoAbono { get; set; }
         public decimal Descuento { get; set; }
         public int CantidadArticulos { get; set; }
         public string Usuario { get; set; }

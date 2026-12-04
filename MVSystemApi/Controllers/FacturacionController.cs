@@ -66,6 +66,12 @@ namespace MVSystemApi.Controllers
                         return BadRequest(new { error = "No se puede seleccionar el mismo tipo de pago más de una vez" });
                 }
 
+                // Abono inicial con tipo de pago: la factura se crea con abono 0 y el abono se registra
+                // después con el mismo proceso de Cuentas por cobrar (así queda con su tipo de pago y retención)
+                var abonoConTipoPago = request.IdTipoPago == 2 && request.Abono > 0 && request.IdTipoPagoAbono.HasValue;
+                if (abonoConTipoPago && (request.IdTipoPagoAbono == 2 || request.IdTipoPagoAbono == 6))
+                    return BadRequest(new { error = "El tipo de pago del abono no puede ser Crédito ni Mixto." });
+
                 // Convertir DTO a modelo Facturas
                 var factura = new Facturas
                 {
@@ -82,7 +88,7 @@ namespace MVSystemApi.Controllers
                     Descuento = request.Descuento,
                     Itbis = request.Itbis,
                     Total = request.Total,
-                    Abono = (int)request.Abono,
+                    Abono = abonoConTipoPago ? 0 : (int)request.Abono,
                     RNC = request.RNC ?? "",
                     Nota = request.Nota ?? "",
                     Usuario = request.Usuario ?? "",
@@ -165,7 +171,38 @@ namespace MVSystemApi.Controllers
                     return BadRequest(new { error = "La DGII no pudo procesar la factura." + detalleDgii, errorDGI = true });
                 }
 
-                return Ok(new { factura = resultFactura, mensaje = "Factura guardada exitosamente" });
+                // Registrar el abono inicial (después de la DGII, para no abonar una factura que se anula).
+                // Si falla no se falla la factura: se avisa para que lo registren en Cuentas por cobrar.
+                string advertencia = null;
+                if (abonoConTipoPago)
+                {
+                    const string avisoAbono = "La factura se guardó, pero el abono no se pudo registrar; regístrelo en Cuentas por cobrar.";
+                    try
+                    {
+                        var mensajeAbono = _accesoDatos.AbonoAfactura(new AbonoFacturaParam
+                        {
+                            Id_Cliente = resultFactura.IdCliente,
+                            NumeroFactura = resultFactura.NumeroFactura,
+                            MontoAbono = request.Abono,
+                            IdTipoPago = request.IdTipoPagoAbono.Value,
+                            Nota = "Abono inicial de la factura",
+                            IdSucursal = resultFactura.IdAlmacen ?? request.IdAlmacen,
+                            Usuario = request.Usuario ?? ""
+                        }, out _);
+                        if (mensajeAbono == null || !mensajeAbono.StartsWith("Abono aplicado correctamente", StringComparison.OrdinalIgnoreCase))
+                        {
+                            _logger.LogWarning("Abono inicial de la factura {NumeroFactura} no registrado: {Mensaje}", resultFactura.NumeroFactura, mensajeAbono);
+                            advertencia = avisoAbono;
+                        }
+                    }
+                    catch (Exception exAbono)
+                    {
+                        _logger.LogError(exAbono, "Error al registrar el abono inicial de la factura {NumeroFactura}", resultFactura.NumeroFactura);
+                        advertencia = avisoAbono;
+                    }
+                }
+
+                return Ok(new { factura = resultFactura, mensaje = "Factura guardada exitosamente", advertencia });
             }
             catch (Exception ex)
             {

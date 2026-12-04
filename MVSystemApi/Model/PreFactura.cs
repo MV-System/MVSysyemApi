@@ -22,6 +22,10 @@ namespace MVSystemApi.Model
         public decimal? Descuento { get; set; }
         public decimal? Itbis { get; set; }
         public decimal? Abono { get; set; }
+        // Tipo de pago del abono inicial (solo crédito con abono)
+        public int? ID_Tipo_Pagos_Abono { get; set; }
+        // Descripcion del tipo de pago del abono (la devuelve PreFacturas_Consultar)
+        public string Tipo_Pago_Abono { get; set; }
         public DateTime? Tiempo_Credito { get; set; }
         public decimal Total { get; set; }
         public int Cantidad_Articulos { get; set; }

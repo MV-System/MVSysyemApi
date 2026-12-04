@@ -44,6 +44,13 @@ namespace MVSystemApi.Controllers
                     return BadRequest("Debe seleccionar un cliente válido para la pre-factura.");
                 }
 
+                // El abono inicial no puede tener tipo de pago Crédito ni Mixto
+                if (prefactura.ID_Tipo_Pagos == 2 && (prefactura.Abono ?? 0) > 0
+                    && (prefactura.ID_Tipo_Pagos_Abono == 2 || prefactura.ID_Tipo_Pagos_Abono == 6))
+                {
+                    return BadRequest("El tipo de pago del abono no puede ser Crédito ni Mixto.");
+                }
+
                 var result = AD.CrearPreFactura(prefactura);
                 if (result == null)
                 {

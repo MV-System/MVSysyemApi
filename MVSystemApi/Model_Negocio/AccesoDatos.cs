@@ -4005,7 +4005,7 @@ SELECT TOP (1) NCF_NUMERO, NFCTipoNumero
         }
 
         // Rendimiento (Tarea 4.2): asincrono de punta a punta; conexion local que siempre se cierra.
-        public Task<DataTable> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
+        public Task<DataTable> GetUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
             if (sucursal == 4)
             {
@@ -4017,11 +4017,13 @@ SELECT TOP (1) NCF_NUMERO, NFCTipoNumero
                 p.AddWithValue("@Sucursal", sucursal);
                 p.AddWithValue("@Fecha_Inicio", FI);
                 p.AddWithValue("@Fecha_Final", FF);
+                // Vendedor: Todos (vacio o 0) va como NULL y el SP da el mismo resultado que antes
+                p.AddWithValue("@Vendedor", vendedor.HasValue && vendedor.Value > 0 ? vendedor.Value : (object)DBNull.Value);
             });
         }
 
         // Rendimiento (Tarea 4.2): asincrono de punta a punta; conexion local que siempre se cierra.
-        public Task<DataTable> GetDetalleAbonosUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF)
+        public Task<DataTable> GetDetalleAbonosUtilidadesAsync(int? sucursal, DateTime FI, DateTime FF, int? vendedor = null)
         {
             if (sucursal == 4)
             {
@@ -4032,6 +4034,8 @@ SELECT TOP (1) NCF_NUMERO, NFCTipoNumero
                 p.AddWithValue("@Sucursal", sucursal ?? (object)DBNull.Value);
                 p.AddWithValue("@Fecha_Inicio", FI);
                 p.AddWithValue("@Fecha_Final", FF);
+                // Vendedor: Todos (vacio o 0) va como NULL y el SP da el mismo resultado que antes
+                p.AddWithValue("@Vendedor", vendedor.HasValue && vendedor.Value > 0 ? vendedor.Value : (object)DBNull.Value);
             });
         }
 
@@ -4598,6 +4602,9 @@ EXEC sp_set_session_context N'mov_nota', NULL;";
                 cmd.Parameters.AddWithValue("@Fecha_Registro", prefactura.Fecha_Registro ?? (object)DBNull.Value);
                 cmd.Parameters.AddWithValue("@Fecha_Procesamiento", prefactura.Fecha_Procesamiento ?? (object)DBNull.Value);
                 cmd.Parameters.AddWithValue("@Usuario_Procesamiento", prefactura.Usuario_Procesamiento ?? (object)DBNull.Value);
+                // Solo se envía si hay valor: así las prefacturas sin abono funcionan aunque el script SQL aún no se haya ejecutado
+                if (prefactura.ID_Tipo_Pagos_Abono.HasValue)
+                    cmd.Parameters.AddWithValue("@ID_Tipo_Pagos_Abono", prefactura.ID_Tipo_Pagos_Abono.Value);
                 SqlDataAdapter da = new SqlDataAdapter(cmd);
                 DataTable dt = new DataTable();
                 da.Fill(dt);

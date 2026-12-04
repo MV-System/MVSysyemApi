@@ -41,6 +41,10 @@ namespace MVSystemApi.Controllers
         [RequierePermiso(PermisosApi.MantFacturacion, PermisosApi.ConsFacturas, PermisosApi.CajaPreFacturas)]
         public IActionResult RptFactura(Facturas factura)
         {
+            // Un articulo libre de cotizacion no se factura
+            if (ArticuloLibre.HayEn(factura.DetalleFacturaList?.Select(d => d.IdTipo)))
+                return BadRequest(ArticuloLibre.MensajeEnFactura);
+
             if (factura.Cliente != null)
                 factura.IdCliente = _clientsNegocio.Cliente_Consulta_Por_Id_Cliente(factura.IdCliente).Id_Cliente;
 
@@ -261,6 +265,11 @@ namespace MVSystemApi.Controllers
         [HttpPost("FacturacionReporte/ReportCotizacion")]
         public IActionResult ReportCotizacion(CotizacionModel model)
         {
+            // Articulos libres: descripcion, cantidad y precio validos; se guardan e imprimen con el codigo LIBRE
+            var errorLibre = ArticuloLibre.ValidarCotizacion(model?.Articulos);
+            if (errorLibre != null)
+                return BadRequest(errorLibre);
+
             // Guardar cotización en BD
             try
             {

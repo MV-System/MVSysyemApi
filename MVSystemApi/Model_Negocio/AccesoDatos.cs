@@ -2607,6 +2607,7 @@ SELECT ID_Equipo, Descripcion, ID_Tipo, cantidad, precio, SubTotal, Descuento, I
 
         public Facturas PostFactura(Facturas Factura)
         {
+            ArticuloLibre.RechazarEnFactura(Factura?.DetalleFacturaList?.Select(d => d.IdTipo));
             try
             {
                 using (cn)
@@ -2670,6 +2671,8 @@ SELECT ID_Equipo, Descripcion, ID_Tipo, cantidad, precio, SubTotal, Descuento, I
 
         public Facturas PostFacturaConPagos(Facturas factura, List<DetallePagoDTO> detallesPagos)
         {
+            // Antes de abrir la conexion: un articulo libre de cotizacion no se factura
+            ArticuloLibre.RechazarEnFactura(factura?.DetalleFacturaList?.Select(d => d.IdTipo));
             using var connection = new SqlConnection(_connectionStrings);
             connection.Open();
             ValidarComprobanteActivo(connection, factura.NcfTipoNumero);
@@ -4239,6 +4242,8 @@ SELECT TOP (1) NCF_NUMERO, NFCTipoNumero
 
         public DataTable InsertarPreDetalleFactura(PreDetalleFactura detalle)
         {
+            // La prefactura termina en factura: tampoco admite articulos libres de cotizacion
+            ArticuloLibre.RechazarEnFactura(detalle == null ? null : new[] { detalle.ID_Tipo });
             cn.Open();
             try
             {
